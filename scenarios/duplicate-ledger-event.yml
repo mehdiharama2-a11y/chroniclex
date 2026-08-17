@@ -1,0 +1,10 @@
+name: duplicate-ledger-event
+seed: 42
+faults:
+  - type: duplicate
+    eventType: ledger.posting.requested
+    count: 2
+expected:
+  duplicateBusinessEffects: 0
+  invariants: PASS
+  liveReplayHashMatch: true

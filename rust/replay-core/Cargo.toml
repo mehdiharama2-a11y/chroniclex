@@ -1,0 +1,15 @@
+[package]
+name = "replay-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[dependencies]
+chronicle-recorder = { path = "../recorder" }
+serde.workspace = true
+serde_json.workspace = true
+serde_jcs.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

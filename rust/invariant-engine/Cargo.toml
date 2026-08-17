@@ -1,0 +1,10 @@
+[package]
+name = "invariant-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[dependencies]
+replay-core = { path = "../replay-core" }
+serde.workspace = true
+thiserror.workspace = true
+

@@ -2,4 +2,9 @@ target/
 .idea/
 *.iml
 .env
-
+dashboard/node_modules/
+dashboard/.next/
+incident-copilot/.venv/
+incident-copilot/__pycache__/
+incident-copilot/.pytest_cache/
+**/__pycache__/

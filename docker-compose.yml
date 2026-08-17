@@ -7,6 +7,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chroniclex_local}
     ports: ["5434:5432"]
     volumes: ["chroniclex-postgres:/var/lib/postgresql/data"]
+    configs:
+      - source: recorder-schema
+        target: /docker-entrypoint-initdb.d/001_recorder.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U chroniclex"]
       interval: 5s
@@ -39,6 +42,8 @@ services:
       SERVER_PORT: 8081
       DATABASE_URL: jdbc:postgresql://postgres:5432/chroniclex
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+      CHRONICLE_LEDGER_URL: http://ledger-service:8082
     ports: ["8081:8081"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -58,6 +63,7 @@ services:
       SERVER_PORT: 8082
       DATABASE_URL: jdbc:postgresql://postgres:5432/chroniclex
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     ports: ["8082:8082"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -68,5 +74,71 @@ services:
       timeout: 3s
       retries: 30
 
+  recorder:
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+    environment:
+      RECORDER_DATABASE_URL: postgres://recorder_app:recorder_local@postgres:5432/chroniclex
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+      ledger-service: { condition: service_healthy }
+    restart: unless-stopped
+
+  chronicle-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      RECORDER_DATABASE_URL: postgres://recorder_app:recorder_local@postgres:5432/chroniclex
+      ADMIN_DATABASE_URL: postgres://chroniclex:chroniclex_local@postgres:5432/chroniclex
+      CHRONICLE_API_ADDR: 0.0.0.0:8090
+    ports: ["8090:8090"]
+    depends_on:
+      recorder: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8090/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.130.1
+    command: ["--config=/etc/otelcol/config.yml"]
+    configs:
+      - source: otel-config
+        target: /etc/otelcol/config.yml
+    ports: ["4317:4317", "4318:4318"]
+    depends_on: [jaeger]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.68.0
+    environment: { COLLECTOR_OTLP_ENABLED: "true" }
+    ports: ["16686:16686"]
+
+  dashboard:
+    build: ./dashboard
+    ports: ["3003:3000"]
+    depends_on:
+      chronicle-api: { condition: service_healthy }
+
+  incident-copilot:
+    build: ./incident-copilot
+    ports: ["8001:8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   chroniclex-postgres:
+
+configs:
+  recorder-schema:
+    file: ./observability/postgres/001_recorder.sql
+  otel-config:
+    file: ./observability/otel-collector.yml

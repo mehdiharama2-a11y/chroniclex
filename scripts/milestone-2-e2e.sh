@@ -14,7 +14,7 @@ payment_id="$(printf '%s' "$response" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')"
 
 pending="$(docker compose exec -T postgres psql -U chroniclex -d chroniclex -Atc \
   "SELECT count(*) FROM payment.payment_outbox WHERE payload->'payload'->>'paymentId'='$payment_id' AND published_at IS NULL")"
-[ "$pending" = "1" ] || { echo "Payment/outbox transaction was not retained while Redpanda was down" >&2; exit 1; }
+[ "$pending" = "2" ] || { echo "Payment/outbox transaction was not retained while Redpanda was down" >&2; exit 1; }
 
 docker compose start redpanda >/dev/null
 attempt=0
@@ -23,9 +23,9 @@ until [ "$(docker compose exec -T postgres psql -U chroniclex -d chroniclex -Atc
 done
 
 payload="$(docker compose exec -T postgres psql -U chroniclex -d chroniclex -Atc \
-  "SELECT payload::text FROM payment.payment_outbox WHERE payload->'payload'->>'paymentId'='$payment_id'")"
+  "SELECT payload::text FROM payment.payment_outbox WHERE payload->'payload'->>'paymentId'='$payment_id' AND event_type='payment.captured'")"
 correlation="$(docker compose exec -T postgres psql -U chroniclex -d chroniclex -Atc \
-  "SELECT correlation_id FROM payment.payment_outbox WHERE payload->'payload'->>'paymentId'='$payment_id'")"
+  "SELECT correlation_id FROM payment.payment_outbox WHERE payload->'payload'->>'paymentId'='$payment_id' AND event_type='payment.captured'")"
 printf '%s\n%s\n' "$payload" "$payload" | docker compose exec -T redpanda \
   rpk topic produce chronicle.events.v1 -X brokers=localhost:9092 -k "$correlation" >/dev/null
 sleep 3

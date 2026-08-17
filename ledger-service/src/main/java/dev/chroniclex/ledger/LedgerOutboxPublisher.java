@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.internals.RecordHeader;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,11 +18,13 @@ public class LedgerOutboxPublisher {
 
   @Scheduled(fixedDelayString = "${chronicle.outbox-delay-ms:500}")
   public void publish() {
-    List<Row> rows = jdbc.sql("SELECT event_id,correlation_id,payload::text FROM ledger.ledger_outbox WHERE published_at IS NULL AND available_at<=now() ORDER BY created_at LIMIT 50")
-        .query((rs, n) -> new Row(rs.getObject("event_id", UUID.class), rs.getObject("correlation_id", UUID.class), rs.getString("payload"))).list();
+    List<Row> rows = jdbc.sql("SELECT event_id,correlation_id,payload::text,traceparent FROM ledger.ledger_outbox WHERE published_at IS NULL AND available_at<=now() ORDER BY created_at LIMIT 50")
+        .query((rs, n) -> new Row(rs.getObject("event_id", UUID.class), rs.getObject("correlation_id", UUID.class), rs.getString("payload"),rs.getString("traceparent"))).list();
     for (Row row : rows) {
       try {
-        kafka.send(TOPIC, row.correlationId().toString(), row.payload()).get();
+        var record=new ProducerRecord<String,String>(TOPIC,row.correlationId().toString(),row.payload());
+        record.headers().add(new RecordHeader("traceparent",row.traceparent().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        kafka.send(record).get();
         jdbc.sql("UPDATE ledger.ledger_outbox SET published_at=now(),attempts=attempts+1,last_error=NULL WHERE event_id=:id AND published_at IS NULL")
             .param("id", row.eventId()).update();
       } catch (Exception error) {
@@ -29,5 +33,5 @@ public class LedgerOutboxPublisher {
       }
     }
   }
-  record Row(UUID eventId, UUID correlationId, String payload) {}
+  record Row(UUID eventId, UUID correlationId, String payload, String traceparent) {}
 }

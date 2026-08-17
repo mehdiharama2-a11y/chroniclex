@@ -1,0 +1,11 @@
+name: delayed-ledger
+seed: 73
+faults:
+  - type: delay
+    eventType: ledger.posted
+    milliseconds: 500
+  - type: reorder
+expected:
+  duplicateBusinessEffects: 0
+  invariants: PASS
+  liveReplayHashMatch: true

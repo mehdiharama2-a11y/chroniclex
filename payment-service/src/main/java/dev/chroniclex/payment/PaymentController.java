@@ -13,13 +13,17 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/payments")
 public class PaymentController {
   private final PaymentService payments;
-  public PaymentController(PaymentService payments) { this.payments = payments; }
+  private final LedgerNotifier ledger;
+  public PaymentController(PaymentService payments,LedgerNotifier ledger) { this.payments = payments; this.ledger=ledger; }
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   PaymentView create(@RequestHeader("Command-Id") UUID commandId,
+                     @RequestHeader(value="traceparent", required=false) String traceparent,
                      @Valid @RequestBody PaymentRequest request) {
-    return payments.create(commandId, request.paymentReference(), request.amount(), request.currency());
+    PaymentView payment=payments.create(commandId, traceparent, request.paymentReference(), request.amount(), request.currency());
+    ledger.bestEffortNotify(payment.id());
+    return payment;
   }
 
   @GetMapping("/{id}")
