@@ -2,18 +2,18 @@
 
 ChronicleX is a distributed-systems flight recorder for financial transactions. It will capture causal event graphs, replay them deterministically, inject failures, and verify business invariants against observed and reconstructed state.
 
-This repository is intentionally at **milestone 1**. It starts with two Java 21/Spring Boot services and a strict event envelope before adding replay, fault injection, visualization, or AI analysis.
+The repository currently implements **milestone 2**: two Java 21/Spring Boot services, a strict causal envelope, PostgreSQL transactional outboxes, Redpanda transport, and a deduplicating ledger inbox.
 
 ## Current architecture
 
 ```mermaid
 flowchart LR
   C[Client] --> P[Payment service :8081]
-  P -->|causal HTTP prototype| L[Ledger service :8082]
-  P -. next milestone .-> K[Redpanda / Kafka]
-  L -. next milestone .-> K
-  P -. next milestone .-> D[(PostgreSQL event store)]
-  L -. next milestone .-> D
+  P -->|payment + outbox| D[(PostgreSQL)]
+  P -->|payment.requested| K[Redpanda / Kafka]
+  K -->|at-least-once| L[Ledger service :8082]
+  L -->|inbox + posting + outbox| D
+  L -->|ledger.posting.requested / ledger.posted| K
   K -. later milestone .-> R[Rust recorder and replay engine]
 ```
 
@@ -26,13 +26,24 @@ Every event carries:
 - producer and occurrence time;
 - typed JSON payload.
 
-The shared module already tests that child events preserve the correlation ID and reference their exact cause.
+The shared module tests that child events preserve the correlation ID and reference their exact cause. Events use `correlationId` as their six-partition topic key, and the topic has an explicit seven-day retention policy.
+
+## Delivery guarantee
+
+ChronicleX does not claim exactly-once delivery. Its current guarantee is **at-least-once delivery with idempotent business effects**:
+
+- payment state and `payment.requested` commit in one PostgreSQL transaction;
+- an unpublished outbox row survives a Redpanda outage;
+- publishers retry persisted rows and mark them only after broker acknowledgment;
+- ledger claims `eventId` in `consumer_inbox` in the same transaction as its posting;
+- duplicate transport deliveries therefore create one posting and two balanced entries.
 
 ## Run the milestone
 
 ```bash
 mvn verify
 docker compose up --build
+./scripts/milestone-2-e2e.sh
 ```
 
 Request a root event:
@@ -45,8 +56,8 @@ curl http://localhost:8081/api/payments \
 
 ## Planned order
 
-1. Persist payment and balanced ledger state; publish the envelope through Redpanda with OpenTelemetry context.
-2. Implement the append-only, hash-verifiable event store.
+1. Implement the append-only, hash-verifiable Rust recorder and event store.
+2. Build deterministic replay and invariant verification.
 3. Add the Rust recorder, deterministic replay, and invariant engine.
 4. Add reproducible duplication, delay, loss, reordering, and worker-crash scenarios.
 5. Build the Next.js causal graph and time-travel interface.
@@ -54,4 +65,4 @@ curl http://localhost:8081/api/payments \
 
 ## Non-goals for milestone 1
 
-Redpanda and PostgreSQL are provisioned but not yet wired into the services. There is no claim of deterministic replay, production ledger correctness, fault injection, dashboard, or AI yet. Those guarantees will only be documented after executable tests demonstrate them.
+There is no claim of exactly-once transport, deterministic replay, production-grade ledger coverage, fault injection, dashboard, or AI yet. Those guarantees will only be documented after executable tests demonstrate them.

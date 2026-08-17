@@ -1,5 +1,4 @@
 FROM maven:3.9.11-eclipse-temurin-21 AS build
-ARG SERVICE
 WORKDIR /workspace
 COPY pom.xml .
 COPY event-envelope/pom.xml event-envelope/pom.xml
@@ -14,6 +13,6 @@ FROM eclipse-temurin:21-jre-alpine
 ARG SERVICE
 ENV SERVICE_NAME=$SERVICE
 WORKDIR /app
-COPY --from=build /workspace/${SERVICE}/target/${SERVICE}-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=build /workspace/${SERVICE}/target/${SERVICE}-0.2.0-SNAPSHOT.jar app.jar
 USER 1000
 ENTRYPOINT ["java", "-jar", "app.jar"]

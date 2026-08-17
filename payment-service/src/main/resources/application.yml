@@ -1,10 +1,21 @@
 spring:
   application:
     name: chroniclex-payment
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/chroniclex}
+    username: ${DATABASE_USER:chroniclex}
+    password: ${DATABASE_PASSWORD:chroniclex_local}
+  flyway:
+    schemas: payment
+    create-schemas: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        acks: all
 server:
   port: ${SERVER_PORT:8081}
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
+management.endpoints.web.exposure.include: health,info

@@ -1,24 +1,20 @@
 package dev.chroniclex.ledger;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.chroniclex.events.EventEnvelope;
 import java.util.UUID;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/internal/ledger")
+@RequestMapping("/api/postings")
 public class LedgerController {
-  private final ObjectMapper json;
-  public LedgerController(ObjectMapper json) { this.json = json; }
+  private final JdbcClient jdbc;
+  public LedgerController(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-  @PostMapping("/post")
-  EventEnvelope post(@RequestBody EventEnvelope cause) {
-    var payload = json.createObjectNode()
-        .put("transactionId", UUID.randomUUID().toString())
-        .put("balanced", true);
-    return cause.caused("ledger.posted", "ledger-service", payload);
+  @GetMapping("/{paymentId}")
+  PostingView get(@PathVariable UUID paymentId) {
+    return jdbc.sql("SELECT id,payment_id,status FROM ledger.postings WHERE payment_id=:id")
+        .param("id", paymentId).query((rs, n) -> new PostingView(rs.getObject("id", UUID.class),
+            rs.getObject("payment_id", UUID.class), rs.getString("status"))).single();
   }
+  record PostingView(UUID id, UUID paymentId, String status) {}
 }
