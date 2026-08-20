@@ -1,5 +1,6 @@
 import json
 from typing import Protocol
+from urllib.parse import urlparse
 
 import httpx
 
@@ -29,6 +30,9 @@ class HttpDiagnosticProvider:
     """Replaceable, read-only AI provider using an OpenAI-compatible chat endpoint."""
 
     def __init__(self, base_url: str, api_key: str, model: str) -> None:
+        parsed=urlparse(base_url)
+        if parsed.scheme not in {"https","http"} or (parsed.scheme=="http" and parsed.hostname not in {"localhost","127.0.0.1"}):
+            raise ValueError("COPILOT_AI_BASE_URL must use HTTPS outside localhost")
         self.endpoint = f"{base_url.rstrip('/')}/chat/completions"
         self.api_key = api_key
         self.model = model
@@ -50,12 +54,13 @@ class HttpDiagnosticProvider:
                 {"role": "user", "content": "INCIDENT_BUNDLE\n" + json.dumps(evidence)},
             ],
         }
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20,connect=5),limits=httpx.Limits(max_connections=10,max_keepalive_connections=5),follow_redirects=False) as client:
             response = await client.post(
                 self.endpoint,
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 json=request,
             )
             response.raise_for_status()
+        if len(response.content)>262144: raise ValueError("AI provider response exceeds limit")
         content = response.json()["choices"][0]["message"]["content"]
         return Diagnosis.model_validate_json(content)

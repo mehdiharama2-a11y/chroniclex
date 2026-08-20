@@ -14,6 +14,7 @@ tower-http.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 futures.workspace = true
+sha2.workspace = true
 chronicle-recorder = { path = "../recorder" }
 replay-core = { path = "../replay-core" }
 invariant-engine = { path = "../invariant-engine" }

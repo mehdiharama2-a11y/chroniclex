@@ -31,3 +31,4 @@ management:
       endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 chronicle:
   ledger-url: ${CHRONICLE_LEDGER_URL:http://localhost:8082}
+  internal-token: ${CHRONICLE_INTERNAL_TOKEN:chronicle-local-internal-token-change-me-32-bytes}
